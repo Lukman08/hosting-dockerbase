@@ -1,0 +1,19 @@
+# Environment variables (rahasia)
+.env
+.env.local
+.env.*.local
+
+# Data persisten database MariaDB
+db_data/
+
+# File log
+*.log
+logs/
+
+# File sistem operasi & editor
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+.vscode/
+.idea/
