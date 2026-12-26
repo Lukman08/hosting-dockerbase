@@ -1,33 +1,60 @@
+name: hosting-dockerbase
+
 services:
   nginx:
     image: nginx:alpine
     container_name: hosting_nginx
     restart: unless-stopped
     ports:
-      - "8787:80"
+      - target: 80
+        published: "8787"
+        protocol: tcp
+    environment:
+      TZ: Asia/Jakarta
     volumes:
-      - ./web:/var/www/html
-      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - type: bind
+        source: /DATA/AppData/hosting-dockerbase/web
+        target: /var/www/html
+      - type: bind
+        source: /DATA/AppData/hosting-dockerbase/nginx
+        target: /etc/nginx/conf.d
+        read_only: true
+      - type: bind
+        source: /DATA/AppData/hosting-dockerbase/logs/nginx
+        target: /var/log/nginx
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
     depends_on:
       - php
     networks:
       - hosting_net
 
   php:
-    build: ./php
+    image: webdevops/php:8.3-alpine
     container_name: hosting_php
     restart: unless-stopped
-    volumes:
-      - ./web:/var/www/html
     environment:
+      TZ: Asia/Jakarta
+      PHP_DATE_TIMEZONE: Asia/Jakarta
+      PHP_MEMORY_LIMIT: 256M
+      PHP_UPLOAD_MAX_FILESIZE: 128M
+      PHP_POST_MAX_SIZE: 128M
+      PHP_MAX_EXECUTION_TIME: "300"
+      PHP_DISPLAY_ERRORS: "0"
       DB_HOST: db
       DB_PORT: "3306"
-      DB_NAME: ${DB_NAME}
-      DB_USER: ${DB_USER}
-      DB_PASSWORD: ${DB_PASSWORD}
+      DB_NAME: hosting_db
+      DB_USER: hosting_user
+      DB_PASSWORD: GantiPasswordUser2026
+    volumes:
+      - type: bind
+        source: /DATA/AppData/hosting-dockerbase/web
+        target: /var/www/html
     depends_on:
-      db:
-        condition: service_healthy
+      - db
     networks:
       - hosting_net
 
@@ -35,16 +62,20 @@ services:
     image: mariadb:10.11
     container_name: hosting_db
     restart: unless-stopped
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --max_allowed_packet=128M
     environment:
-      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
-      MARIADB_DATABASE: ${DB_NAME}
-      MARIADB_USER: ${DB_USER}
-      MARIADB_PASSWORD: ${DB_PASSWORD}
+      TZ: Asia/Jakarta
+      MARIADB_ROOT_PASSWORD: GantiPasswordRoot2026
+      MARIADB_DATABASE: hosting_db
+      MARIADB_USER: hosting_user
+      MARIADB_PASSWORD: GantiPasswordUser2026
     volumes:
-      - ./db_data:/var/lib/mysql
+      - type: bind
+        source: /DATA/AppData/hosting-dockerbase/db_data
+        target: /var/lib/mysql
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
-      start_period: 10s
+      start_period: 15s
       interval: 10s
       timeout: 5s
       retries: 5
@@ -56,17 +87,59 @@ services:
     container_name: hosting_phpmyadmin
     restart: unless-stopped
     ports:
-      - "8081:80"
+      - target: 80
+        published: "8081"
+        protocol: tcp
     environment:
+      TZ: Asia/Jakarta
       PMA_HOST: db
       PMA_PORT: "3306"
-      UPLOAD_LIMIT: 64M
+      UPLOAD_LIMIT: 128M
+      MEMORY_LIMIT: 256M
+      MAX_EXECUTION_TIME: "300"
     depends_on:
-      db:
-        condition: service_healthy
+      - db
     networks:
       - hosting_net
 
 networks:
   hosting_net:
     driver: bridge
+
+x-casaos:
+  architectures:
+    - amd64
+    - arm64
+  main: nginx
+  author: Lukman08
+  developer: Lukman08
+  category: Developer
+  icon: https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/nginx.png
+  tagline:
+    id_id: Web hosting pribadi lengkap (Nginx, PHP 8.3, MariaDB & phpMyAdmin)
+    en_us: All-in-one self-hosted web stack (Nginx, PHP 8.3, MariaDB & phpMyAdmin)
+  title:
+    id_id: Web Hosting Docker
+    en_us: Web Hosting Docker
+  description:
+    id_id: >-
+      Paket web hosting pribadi siap pakai untuk Raspberry Pi (ARM64) dan PC/Server (AMD64) di CasaOS.
+      Sudah termasuk Nginx (port 8787), PHP 8.3 dengan ekstensi lengkap (siap untuk WordPress, Laravel,
+      CodeIgniter, maupun PHP native), database MariaDB 10.11, dan phpMyAdmin (port 8081).
+    en_us: >-
+      Ready-to-use self-hosted web stack for Raspberry Pi (ARM64) and AMD64 on CasaOS.
+      Includes Nginx (port 8787), PHP 8.3 with full extensions (ready for WordPress, Laravel,
+      CodeIgniter, and native PHP), MariaDB 10.11, and phpMyAdmin (port 8081).
+  port_map: "8787"
+  scheme: http
+  index: /
+  tips:
+    before_install:
+      id_id: >-
+        1. Pastikan isi repositori sudah diletakkan di folder /DATA/AppData/hosting-dockerbase terlebih dahulu.
+        2. Ganti password default (GantiPasswordRoot2026 dan GantiPasswordUser2026) pada bagian Variable lingkungan
+           di tab db dan tab php. Pastikan DB_PASSWORD di php sama persis dengan MARIADB_PASSWORD di db.
+      en_us: >-
+        1. Make sure repository files are placed in /DATA/AppData/hosting-dockerbase before installing.
+        2. Change the default passwords (GantiPasswordRoot2026 and GantiPasswordUser2026) in Environment Variables
+           on both db and php tabs. Make sure DB_PASSWORD in php matches MARIADB_PASSWORD in db.

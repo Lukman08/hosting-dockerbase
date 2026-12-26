@@ -1,0 +1,86 @@
+services:
+  nginx:
+    image: nginx:alpine
+    container_name: hosting_nginx
+    restart: unless-stopped
+    ports:
+      - "8787:80"
+    environment:
+      TZ: Asia/Jakarta
+    volumes:
+      - ./web:/var/www/html
+      - ./nginx:/etc/nginx/conf.d:ro
+      - ./logs/nginx:/var/log/nginx
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    depends_on:
+      - php
+    networks:
+      - hosting_net
+
+  php:
+    build: ./php
+    container_name: hosting_php
+    restart: unless-stopped
+    volumes:
+      - ./web:/var/www/html
+    environment:
+      TZ: Asia/Jakarta
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - hosting_net
+
+  db:
+    image: mariadb:10.11
+    container_name: hosting_db
+    restart: unless-stopped
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --max_allowed_packet=128M
+    environment:
+      TZ: Asia/Jakarta
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      MARIADB_DATABASE: ${DB_NAME}
+      MARIADB_USER: ${DB_USER}
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - ./db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      start_period: 15s
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - hosting_net
+
+  phpmyadmin:
+    image: phpmyadmin:latest
+    container_name: hosting_phpmyadmin
+    restart: unless-stopped
+    ports:
+      - "8081:80"
+    environment:
+      TZ: Asia/Jakarta
+      PMA_HOST: db
+      PMA_PORT: "3306"
+      UPLOAD_LIMIT: 128M
+      MEMORY_LIMIT: 256M
+      MAX_EXECUTION_TIME: "300"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - hosting_net
+
+networks:
+  hosting_net:
+    driver: bridge
